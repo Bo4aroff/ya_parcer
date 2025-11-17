@@ -52,12 +52,15 @@ def collect_reviews(org_id: str, limit: int = 100):
     }
 
     all_reviews, all_aspects = [], []
+
     for offset in range(0, limit, 10):
         params = base_params.copy()
         params["offset"] = str(offset)
+
         r = requests.get(URL, headers=headers, params=params)
         if r.status_code != 200:
             break
+
         try:
             data = r.json()
         except Exception:
@@ -69,26 +72,35 @@ def collect_reviews(org_id: str, limit: int = 100):
 
         for v in views:
             if v.get("type") == "/ugc/review":
+
+                # ====== безопасное извлечение рейтинга ======
+                rating_block = v.get("rating")
+                if isinstance(rating_block, dict):
+                    rating = rating_block.get("val")
+                else:
+                    rating = None   # или NaN — как хочешь
+
                 all_reviews.append({
-                    "id": v["id"],
-                    "time": datetime.fromtimestamp(v["time"] / 1000),
-                    "author": v["author"]["name"],
+                    "id": v.get("id"),
+                    "time": datetime.fromtimestamp(v.get("time", 0) / 1000) if v.get("time") else None,
+                    "author": v.get("author", {}).get("name", "—"),
                     "text": v.get("text", ""),
-                    "rating": v["rating"]["val"],
-                    "likes": v["reactions"]["likesCount"],
-                    "dislikes": v["reactions"]["dislikesCount"],
+                    "rating": rating,
+                    "likes": v.get("reactions", {}).get("likesCount", 0),
+                    "dislikes": v.get("reactions", {}).get("dislikesCount", 0),
                 })
 
         aspects = data.get("categoryAspectStats", [])
         for a in aspects:
             asp = {
-                "aspect": a["key"],
-                "reviews_total": a["reviewsCount"],
-                "positive": a["positiveReviewsCount"],
-                "negative": a["negativeReviewsCount"]
+                "aspect": a.get("key"),
+                "reviews_total": a.get("reviewsCount"),
+                "positive": a.get("positiveReviewsCount"),
+                "negative": a.get("negativeReviewsCount")
             }
             if asp not in all_aspects:
                 all_aspects.append(asp)
+
         time.sleep(0.5)
 
     return pd.DataFrame(all_reviews), pd.DataFrame(all_aspects)
